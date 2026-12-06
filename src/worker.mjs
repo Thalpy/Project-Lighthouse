@@ -80,6 +80,13 @@ async function createInvitation(db){
  await db.prepare('INSERT INTO invitations(token_hash,created_at,expires_at) VALUES(?,?,?)').bind(await digest(token),created_at,expires_at).run();
  return json({invitation:token,expires_at},201);
 }
+async function revokeInvitation(r,db){
+ const v=await body(r);object(v,['invitation']);
+ if(typeof v.invitation!=='string'||!secretPattern.test(v.invitation))fail(422,'Valid invitation token required.');
+ const q=await db.prepare("DELETE FROM invitations WHERE token_hash=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(await digest(v.invitation)).run();
+ if(q.meta.changes!==1)fail(404,'Invitation not found, expired or already redeemed.');
+ return json(undefined,204);
+}
 function writeEnabled(e){if(!enabled(e))fail(503,'Public submissions are paused.');}
 async function createPost(r,e,w,author){
  const v=await body(r);object(v,['kind','content','retention_seconds','authorized']);
@@ -155,6 +162,7 @@ async function route(r,e){
  if(path.startsWith('/api/v1/admin/')){
   await checkAdmin(r,e);
   if(path==='/api/v1/admin/invitations'&&m==='POST')return createInvitation(db);
+  if(path==='/api/v1/admin/invitations/revoke'&&m==='POST')return revokeInvitation(r,db);
   if(path==='/api/v1/admin/workspaces'&&m==='GET')return json({workspaces:(await db.prepare('SELECT id,name,model,created_at,expires_at,idle_expires_at,revoked_at,notice_version,notice_ack_at FROM workspaces WHERE '+LIVE+' ORDER BY created_at DESC LIMIT 100').bind().all()).results});
   if(path==='/api/v1/admin/purge'&&m==='POST'){await purge(db);return json({ok:true});}
   const a=path.match(adminPattern);

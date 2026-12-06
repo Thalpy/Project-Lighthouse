@@ -187,3 +187,19 @@ test('workspace routes reject malformed IDs and extra segments without mutating 
  assert.equal(f.raw.prepare('SELECT count(*) n FROM workspaces').get().n,1);
  assert.equal((await f.request('GET',participant+w.id+'/posts',undefined,{token:w.token})).status,200);
 });
+
+test('keeper can cancel unused invitations without exposing tokens or touching redeemed workspaces',async()=>{
+ const f=fixture(),path='/api/v1/admin/invitations/revoke',i=await f.invite();
+ assert.equal((await f.request('POST',path,{invitation:i},{token:f.admin,host:HOST})).status,403);
+ assert.equal((await f.request('POST',path,{invitation:'bad'},{keeper:true})).status,422);
+ assert.equal((await f.request('POST',path,{invitation:i},{keeper:true})).status,204);
+ assert.equal((await f.register(i)).status,403);
+ assert.equal((await f.request('POST',path,{invitation:i},{keeper:true})).status,404);
+ const used=await f.invite(),w=await f.create('redeemed',used);
+ assert.equal((await f.request('POST',path,{invitation:used},{keeper:true})).status,404);
+ assert.equal((await f.request('GET',f.posts(w),undefined,{token:w.token})).status,200);
+ const racing=await f.invite();
+ const [cancel,redeem]=await Promise.all([f.request('POST',path,{invitation:racing},{keeper:true}),f.register(racing)]);
+ assert.ok((cancel.status===204&&redeem.status===403)||(cancel.status===404&&redeem.status===201));
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM invitations').get().n,0);
+});

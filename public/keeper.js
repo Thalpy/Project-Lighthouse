@@ -4,7 +4,7 @@ const root='/admin/workspaces';
 const mailbox=thread({form:$('reply'),panel:$('thread'),endpoint:s=>root+'/'+s.id+'/posts'});
 function resetLogin(force=false){
  if(!mailbox.clear(force))return false;
- generation++;listing?.abort();listing=undefined;inviting?.abort();inviting=undefined;$('invitation').value='';$('invite-expiry').textContent='';$('invite').disabled=false;token='';$('token').value='';$('list').replaceChildren();$('workspaces').hidden=true;$('selected').textContent='Conversation';return true;
+ generation++;listing?.abort();listing=undefined;inviting?.abort();inviting=undefined;$('invitation').value='';$('invite-expiry').textContent='';$('invite').disabled=false;$('cancel-invite').disabled=false;$('cancel-invitation').value='';$('cancel-status').textContent='';token='';$('token').value='';$('list').replaceChildren();$('workspaces').hidden=true;$('selected').textContent='Conversation';return true;
 }
 async function list(){
  listing?.abort();const g=generation,t=token,controller=new AbortController();listing=controller;
@@ -30,12 +30,27 @@ $('remove').addEventListener('click',()=>{
 });
 $('invite').addEventListener('click',async()=>{
  if(!token||inviting)return;
- const g=generation,t=token,c=new AbortController();inviting=c;$('invite').disabled=true;$('invitation').value='';$('invite-expiry').textContent='';
+ const g=generation,t=token,c=new AbortController();inviting=c;$('invite').disabled=true;$('cancel-invite').disabled=true;$('invitation').value='';$('invite-expiry').textContent='';
  try{const v=await api('/admin/invitations',{method:'POST',token:t,signal:c.signal});if(g===generation&&inviting===c){$('invitation').value=v.invitation;$('invite-expiry').textContent='Expires '+v.expires_at;}}
  catch(err){if(g===generation&&inviting===c)report(err);}
- finally{if(g===generation&&inviting===c){inviting=undefined;$('invite').disabled=false;}}
+ finally{if(g===generation&&inviting===c){inviting=undefined;$('invite').disabled=false;$('cancel-invite').disabled=false;}}
 });
 $('revoke').addEventListener('click',()=>{
  const s=mailbox.scope;if(!s||mailbox.busy||!confirm('Revoke this credential? The participant loses access, but its records remain until deletion or expiry.'))return;
  void mailbox.mutate(s,()=>api(root+'/'+s.id+'/revoke',{method:'POST',token:s.token,signal:s.controller.signal}),{hide:true,after:()=>{mailbox.clear(true);return list();}});
+});
+$('cancel-invite').addEventListener('click',async()=>{
+ if(!token||inviting)return;
+ const invitation=$('cancel-invitation').value.trim();
+ if(!/^[A-Za-z0-9_-]{43,128}$/.test(invitation)){ $('cancel-status').textContent='Enter a valid invitation token.';return;}
+ if(!confirm('Cancel this unused invitation? It cannot be used to create a workspace afterwards.'))return;
+ const g=generation,t=token,c=new AbortController();inviting=c;$('invite').disabled=true;$('cancel-invite').disabled=true;$('cancel-invitation').value='';$('cancel-status').textContent='';
+ try{
+  await api('/admin/invitations/revoke',{method:'POST',token:t,data:{invitation},signal:c.signal});
+  if(g===generation&&inviting===c){
+   if($('invitation').value===invitation){$('invitation').value='';$('invite-expiry').textContent='';}
+   $('cancel-status').textContent='Unused invitation cancelled.';
+  }
+ }catch(err){if(g===generation&&inviting===c)report(err);}
+ finally{if(g===generation&&inviting===c){inviting=undefined;$('invite').disabled=false;$('cancel-invite').disabled=false;}}
 });

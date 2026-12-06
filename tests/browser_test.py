@@ -46,6 +46,7 @@ class BrowserTests(unittest.TestCase):
         self.held = []
         self.hold = None
         self.writes = []
+        self.cancelled_invitations = []
         # Simulate a transport that ignores abort; epoch/sequence checks must still reject stale results.
         self.page.add_init_script("""const realFetch=window.fetch.bind(window);window.fetch=(url,options={})=>{const {signal,...rest}=options;return realFetch(url,rest);};""")
         self.page.on("dialog",lambda d:d.accept())
@@ -63,6 +64,9 @@ class BrowserTests(unittest.TestCase):
             return r.fulfill(json={"workspaces":[{"id":A,"name":"A","model":"test"},{"id":B,"name":"B","model":"test"}]})
         if path=="/workspaces" and method=="POST":
             return r.fulfill(status=201,json={"id":A,"token":TOKEN_A})
+        if path=="/admin/invitations/revoke" and method=="POST":
+            self.cancelled_invitations.append(r.request.post_data_json)
+            return r.fulfill(status=204)
         w=A if A in path else B
         if method=="GET": return r.fulfill(json={"posts":self.rows[w]})
         if method=="POST":
@@ -151,6 +155,15 @@ class BrowserTests(unittest.TestCase):
         expect(self.page.locator("#posts")).to_contain_text("Effective expiry")
         self.page.evaluate("()=>{const old=Date.now;Date.now=()=>old()+7200000;document.dispatchEvent(new Event('visibilitychange'));}")
         expect(self.page.locator("#posts")).to_be_empty(timeout=5000)
+
+    def test_keeper_cancels_unused_invitation(self):
+        self.page.goto(self.base+"/keeper.html");self.sign_keeper()
+        invitation="i"*43
+        self.page.locator("#cancel-invitation").fill(invitation)
+        self.page.get_by_role("button",name="Cancel unused invitation").click()
+        expect(self.page.locator("#cancel-status")).to_have_text("Unused invitation cancelled.")
+        expect(self.page.locator("#cancel-invitation")).to_have_value("")
+        self.assertEqual(self.cancelled_invitations,[{"invitation":invitation}])
 
     def test_logout_during_creation_does_not_reveal_credential(self):
         self.page.goto(self.base+"/workspace.html")
