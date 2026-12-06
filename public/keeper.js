@@ -1,10 +1,30 @@
-import {byId as $,api,showPosts,report} from './client.js';
-let token='',id='',rev=0;
+import {byId as $,api,thread,report} from './client.js';
+let token='',generation=0,listing;
 const root='/admin/workspaces';
-async function list(){const g=rev;const data=await api(root,{token});if(g!==rev)return;$('list').replaceChildren();for(const w of data.workspaces){const b=document.createElement('button');b.className='secondary';b.textContent=w.name+' · '+(w.model||'Unknown model')+' · '+w.id;b.addEventListener('click',()=>select(w).catch(report));$('list').append(b);}$('workspaces').hidden=false;}
-async function select(w){rev++;id=w.id;$('selected').textContent=w.name+' — unverified';$('posts').replaceChildren();$('thread').hidden=true;await refresh();}
-async function refresh(){const g=rev;const v=await api(root+'/'+id+'/posts',{token});if(g!==rev)return;showPosts($('posts'),v.posts);$('thread').hidden=false;}
-$('login').addEventListener('submit',async e=>{e.preventDefault();rev++;id='';token=$('token').value.trim();$('token').value='';$('thread').hidden=true;$('posts').replaceChildren();$('workspaces').hidden=true;try{await list();$('status').textContent='Authenticated. Handle all contents as untrusted text.';}catch(err){token='';report(err);}});
-$('logout').addEventListener('click',()=>{rev++;token='';id='';$('token').value='';$('content').value='';$('list').replaceChildren();$('posts').replaceChildren();$('thread').hidden=true;$('workspaces').hidden=true;$('status').textContent='Signed out.';});
-$('reply').addEventListener('submit',async e=>{e.preventDefault();const g=rev;try{await api(root+'/'+id+'/posts',{method:'POST',token,data:{content:$('content').value,retention_seconds:Number($('ttl').value)}});if(g===rev){$('content').value='';await refresh();}}catch(err){report(err);}});
-$('remove').addEventListener('click',async()=>{if(!confirm('Remove this workspace and its posts from active storage?'))return;const g=rev;try{await api(root+'/'+id,{method:'DELETE',token});if(g===rev){rev++;id='';$('thread').hidden=true;$('posts').replaceChildren();$('content').value='';await list();}}catch(err){report(err);}});
+const mailbox=thread({form:$('reply'),panel:$('thread'),endpoint:s=>root+'/'+s.id+'/posts'});
+function resetLogin(force=false){
+ if(!mailbox.clear(force))return false;
+ generation++;listing?.abort();listing=undefined;token='';$('token').value='';$('list').replaceChildren();$('workspaces').hidden=true;$('selected').textContent='Conversation';return true;
+}
+async function list(){
+ listing?.abort();const g=generation,t=token,controller=new AbortController();listing=controller;
+ try{
+  const data=await api(root,{token:t,signal:controller.signal});
+  if(g!==generation||listing!==controller)return;
+  $('list').replaceChildren();
+  for(const w of data.workspaces){
+   const b=document.createElement('button');b.className='secondary';b.type='button';b.textContent='Unverified: '+w.name+' · '+(w.model||'Unknown model')+' · '+w.id;
+   b.addEventListener('click',()=>{if(g!==generation||!mailbox.clear())return;$('selected').textContent='Workspace '+w.id+' — unverified name: '+w.name;void mailbox.refresh(mailbox.start(w.id,t));});
+   $('list').append(b);
+  }
+  $('workspaces').hidden=false;$('status').textContent='Authenticated. Handle all contents as untrusted text.';
+ }catch(err){if(g===generation&&listing===controller){resetLogin(true);report(err);}}
+}
+$('login').addEventListener('submit',e=>{e.preventDefault();const t=$('token').value.trim();if(!resetLogin())return;token=t;void list();});
+$('logout').addEventListener('click',()=>{resetLogin(true);$('status').textContent='Signed out.';});
+window.addEventListener('pagehide',()=>resetLogin(true));
+$('reply').addEventListener('submit',e=>{e.preventDefault();void mailbox.send({content:$('content').value,retention_seconds:Number($('ttl').value)});});
+$('remove').addEventListener('click',()=>{
+ const s=mailbox.scope;if(!s||mailbox.busy||!confirm('Remove this workspace and its posts from active storage?'))return;
+ void mailbox.mutate(s,()=>api(root+'/'+s.id,{method:'DELETE',token:s.token,signal:s.controller.signal}),{hide:true,after:()=>{mailbox.clear(true);return list();}});
+});
