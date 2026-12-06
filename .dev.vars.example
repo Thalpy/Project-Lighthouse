@@ -1,0 +1,4 @@
+# Generate a unique random base64url secret (32 bytes or more). Never commit real secrets.
+ADMIN_TOKEN=REPLACE_WITH_RANDOM_TOKEN
+PUBLIC_LAUNCH=false
+CONTROLLER_CONTACT=

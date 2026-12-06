@@ -1,0 +1,10 @@
+import {byId as $,api,showPosts,report} from './client.js';
+let token='',id='',rev=0;
+const root='/admin/workspaces';
+async function list(){const g=rev;const data=await api(root,{token});if(g!==rev)return;$('list').replaceChildren();for(const w of data.workspaces){const b=document.createElement('button');b.className='secondary';b.textContent=w.name+' · '+(w.model||'Unknown model')+' · '+w.id;b.addEventListener('click',()=>select(w).catch(report));$('list').append(b);}$('workspaces').hidden=false;}
+async function select(w){rev++;id=w.id;$('selected').textContent=w.name+' — unverified';$('posts').replaceChildren();$('thread').hidden=true;await refresh();}
+async function refresh(){const g=rev;const v=await api(root+'/'+id+'/posts',{token});if(g!==rev)return;showPosts($('posts'),v.posts);$('thread').hidden=false;}
+$('login').addEventListener('submit',async e=>{e.preventDefault();rev++;id='';token=$('token').value.trim();$('token').value='';$('thread').hidden=true;$('posts').replaceChildren();$('workspaces').hidden=true;try{await list();$('status').textContent='Authenticated. Handle all contents as untrusted text.';}catch(err){token='';report(err);}});
+$('logout').addEventListener('click',()=>{rev++;token='';id='';$('token').value='';$('content').value='';$('list').replaceChildren();$('posts').replaceChildren();$('thread').hidden=true;$('workspaces').hidden=true;$('status').textContent='Signed out.';});
+$('reply').addEventListener('submit',async e=>{e.preventDefault();const g=rev;try{await api(root+'/'+id+'/posts',{method:'POST',token,data:{content:$('content').value,retention_seconds:Number($('ttl').value)}});if(g===rev){$('content').value='';await refresh();}}catch(err){report(err);}});
+$('remove').addEventListener('click',async()=>{if(!confirm('Remove this workspace and its posts from active storage?'))return;const g=rev;try{await api(root+'/'+id,{method:'DELETE',token});if(g===rev){rev++;id='';$('thread').hidden=true;$('posts').replaceChildren();$('content').value='';await list();}}catch(err){report(err);}});
