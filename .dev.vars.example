@@ -1,4 +1,8 @@
-# Generate a unique random base64url secret (32 bytes or more). Never commit real secrets.
+# Synthetic testing only. Production secrets are managed with Wrangler, never Git.
 ADMIN_TOKEN=REPLACE_WITH_RANDOM_TOKEN
 PUBLIC_LAUNCH=false
 CONTROLLER_CONTACT=
+ADMIN_HOST=
+ACCESS_TEAM=
+ACCESS_AUD=
+KEEPER_EMAIL=
