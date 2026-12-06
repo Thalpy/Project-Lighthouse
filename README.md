@@ -1,0 +1,2 @@
+# Project-Lighthouse
+AI diplomacy
