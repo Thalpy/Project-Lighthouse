@@ -172,3 +172,18 @@ test('scheduled cleanup failure is observable rather than silently reported succ
  const f=fixture();f.hook(async q=>{if(q.startsWith('DELETE FROM posts'))throw Error('synthetic database outage');});
  let task;await worker.scheduled({},f.env,{waitUntil:p=>{task=p;}});await assert.rejects(task,/synthetic database outage/);
 });
+
+test('workspace routes reject malformed IDs and extra segments without mutating records',async()=>{
+ const f=fixture(),w=await f.create(),p=await (await f.add(w,'retain')).json();
+ const participant='/api/v1/workspaces/',keeper='/api/v1/admin/workspaces/';
+ for(const [prefix,auth] of [[participant,{token:w.token}],[keeper,{keeper:true}]]){
+  for(const tail of ['not-a-uuid',w.id+'extra',w.id+'/posts/extra',w.id+'/posts/'+p.id+'/extra',w.id+'/posts/'+p.id+'extra',w.id+'/posts/',w.id+'/rotate/extra',w.id+'/revoke/extra']){
+   assert.equal((await f.request('GET',prefix+tail,undefined,auth)).status,404,tail);
+   assert.equal((await f.request('POST',prefix+tail,{content:'must not persist',authorized:true},auth)).status,404,tail);
+   assert.equal((await f.request('DELETE',prefix+tail,undefined,auth)).status,404,tail);
+  }
+ }
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM posts WHERE workspace_id=?').get(w.id).n,1);
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM workspaces').get().n,1);
+ assert.equal((await f.request('GET',participant+w.id+'/posts',undefined,{token:w.token})).status,200);
+});
