@@ -1,0 +1,73 @@
+name: Lighthouse regression checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout and verify exact event head
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{64}$ ]]; then
+            format=sha256
+          elif [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+            format=sha1
+          else
+            echo "Unexpected commit identifier format" >&2
+            exit 1
+          fi
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$SOURCE_REPO.git"
+          if ! git -c protocol.version=2 fetch --no-tags --depth=1 origin "$EXPECTED_HEAD"; then
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "refs/heads/$SOURCE_REF"
+          fi
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout and verify exact event head
+        env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{64}$ ]]; then
+            format=sha256
+          elif [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+            format=sha1
+          else
+            echo "Unexpected commit identifier format" >&2
+            exit 1
+          fi
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$SOURCE_REPO.git"
+          if ! git -c protocol.version=2 fetch --no-tags --depth=1 origin "$EXPECTED_HEAD"; then
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "refs/heads/$SOURCE_REF"
+          fi
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-browser.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/browser_test.py
