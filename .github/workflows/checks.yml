@@ -11,15 +11,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-      - name: Verify exact event head
+      - name: Checkout and verify exact event head
         env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{64}$ ]]; then
+            format=sha256
+          elif [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+            format=sha1
+          else
+            echo "Unexpected commit identifier format" >&2
+            exit 1
+          fi
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$SOURCE_REPO.git"
+          if ! git -c protocol.version=2 fetch --no-tags --depth=1 origin "$EXPECTED_HEAD"; then
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "refs/heads/$SOURCE_REF"
+          fi
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -28,15 +42,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
-          persist-credentials: false
-      - name: Verify exact event head
+      - name: Checkout and verify exact event head
         env:
+          SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          SOURCE_REF: ${{ github.event.pull_request.head.ref || github.ref_name }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{64}$ ]]; then
+            format=sha256
+          elif [[ "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
+            format=sha1
+          else
+            echo "Unexpected commit identifier format" >&2
+            exit 1
+          fi
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$SOURCE_REPO.git"
+          if ! git -c protocol.version=2 fetch --no-tags --depth=1 origin "$EXPECTED_HEAD"; then
+            git -c protocol.version=2 fetch --no-tags --depth=1 origin "refs/heads/$SOURCE_REF"
+          fi
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
