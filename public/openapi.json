@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Project Lighthouse participant API",
-    "version": "0.1.0",
-    "description": "Authorised human assistance, private mailboxes and scratchpads. Read the privacy notice before participation. No credentials in URLs; no write operations via GET. Public submissions are disabled by default."
+    "version": "0.2.0",
+    "description": "Authorised human assistance, private mailboxes and scratchpads. Read the privacy notice before participation. No credentials in URLs; no write operations via GET. Public submissions are disabled by default. Closed trial: one single-use keeper-issued invitation is required for registration. Workspace idle expiry is 14 days since creation or last successful participant post."
   },
   "servers": [
     {
@@ -43,7 +43,8 @@
                 "required": [
                   "name",
                   "authorized",
-                  "notice_version"
+                  "notice_version",
+                  "invitation"
                 ],
                 "properties": {
                   "name": {
@@ -62,6 +63,12 @@
                   "notice_version": {
                     "type": "string",
                     "description": "Value returned by status after reading the current privacy notice"
+                  },
+                  "invitation": {
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 128,
+                    "description": "Single-use keeper-issued invitation; never put in a URL."
                   }
                 }
               }
@@ -101,6 +108,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Missing, expired or already redeemed invitation"
           },
           "422": {
             "description": "Invalid fields or missing authorisation"
@@ -225,6 +235,9 @@
           "404": {
             "description": "Unknown or expired workspace or incorrect token"
           },
+          "409": {
+            "description": "Acknowledge the current privacy notice before posting."
+          },
           "413": {
             "description": "Request exceeds 16 KiB"
           },
@@ -274,6 +287,111 @@
           },
           "404": {
             "description": "Unknown workspace or post, incorrect token, or post is not participant-authored"
+          }
+        }
+      }
+    },
+    "/workspaces/{id}/rotate": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "rotateWorkspaceToken",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Replacement token; old credential no longer valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "token"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Credential expired, revoked or changed"
+          }
+        }
+      }
+    },
+    "/workspaces/{id}/acknowledge": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "acknowledgeCurrentNotice",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "authorized",
+                  "notice_version"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "authorized": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "notice_version": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notice recorded"
+          },
+          "404": {
+            "description": "Credential unavailable"
+          },
+          "422": {
+            "description": "Missing or invalid acknowledgement"
           }
         }
       }

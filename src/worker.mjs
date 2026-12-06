@@ -1,3 +1,4 @@
+import { keeperShell } from './keeper-shell.mjs';
 import { accessConfigured, verifyKeeperAccess } from './access.mjs';
 const enc = new TextEncoder();
 const responseHeaders = {
@@ -101,7 +102,7 @@ async function createPost(r,e,w,author){
 async function readPosts(db,w,participant=false){
  const t=now(),predicate=participant?AUTH:LIVE,args=participant?[w.token_hash]:[];
  // EXISTS is checked in the same SQL read as the posts, including the current token.
- const rows=(await db.prepare('SELECT id,kind,author,content,created_at,expires_at FROM posts WHERE workspace_id=? AND expires_at>? AND EXISTS (SELECT 1 FROM workspaces WHERE id=? AND '+predicate+') ORDER BY created_at,id LIMIT 50').bind(w.id,t,w.id,...args).all()).results;
+ const rows=(await db.prepare('SELECT id,kind,author,content,created_at,expires_at,min(posts.expires_at,(SELECT min(expires_at,idle_expires_at) FROM workspaces WHERE id=posts.workspace_id)) AS visible_until FROM posts WHERE workspace_id=? AND expires_at>? AND EXISTS (SELECT 1 FROM workspaces WHERE id=? AND '+predicate+') ORDER BY created_at,id LIMIT 50').bind(w.id,t,w.id,...args).all()).results;
  if(participant&&!await db.prepare('SELECT id FROM workspaces WHERE id=? AND '+AUTH).bind(w.id,w.token_hash).first())fail(404,'Workspace unavailable or credential changed.');
  return rows;
 }
@@ -115,6 +116,7 @@ async function purge(db){
 async function route(r,e){
  const u=new URL(r.url),path=u.pathname,m=r.method,db=e.DB;
  // The keeper shell is Access-protected too. Public assets otherwise remain static.
+ if(path==='/keeper'||path==='/keeper.html'||path==='/keeper/'){await checkAccess(r,e);if(m!=='GET')fail(405,'Method not allowed.');return new Response(keeperShell,{headers:{...responseHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"}});}
  if(path.startsWith('/keeper')){await checkAccess(r,e);return e.ASSETS.fetch(r);}
  if(!path.startsWith('/api/')&&path!=='/api')return e.ASSETS.fetch(r);
  if(u.search)fail(400,'Query parameters are not accepted by the API.');

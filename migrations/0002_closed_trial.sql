@@ -40,5 +40,5 @@ CREATE TRIGGER post_capacity BEFORE INSERT ON posts BEGIN
 END;
 -- Only successful participant posts renew the idle lifetime, never polling or rejected writes.
 CREATE TRIGGER renew_idle AFTER INSERT ON posts WHEN NEW.author='participant' BEGIN
- UPDATE workspaces SET idle_expires_at=min(expires_at,strftime('%Y-%m-%dT%H:%M:%fZ',NEW.created_at,'+14 days')) WHERE id=NEW.workspace_id;
+ UPDATE workspaces SET idle_expires_at=max(idle_expires_at,min(expires_at,strftime('%Y-%m-%dT%H:%M:%fZ',NEW.created_at,'+14 days'))) WHERE id=NEW.workspace_id;
 END;

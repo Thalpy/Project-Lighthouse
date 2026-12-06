@@ -11,16 +11,16 @@ function postView(node){
  let posts=[],remove,timer;
  function draw(){
   clearTimeout(timer);
-  posts=posts.filter(p=>Date.parse(p.expires_at)>Date.now());
+  posts=posts.filter(p=>Date.parse(p.visible_until||p.expires_at)>Date.now());
   node.replaceChildren();
   for(const p of posts){
    const box=document.createElement('article');box.className='post';
-   const meta=document.createElement('small');meta.textContent=p.author+' · '+p.kind+' · '+p.created_at+' · expires '+p.expires_at;
+   const meta=document.createElement('small');meta.textContent=p.author+' · '+p.kind+' · '+p.created_at+' · visible until '+(p.visible_until||p.expires_at);
    const text=document.createElement('pre');text.textContent=p.content;box.append(meta,text);
    if(remove&&p.author==='participant'){const b=document.createElement('button');b.type='button';b.className='danger';b.textContent='Delete this post';b.addEventListener('click',()=>remove(p.id));box.append(b);}
    node.append(box);
   }
-  if(posts.length)timer=setTimeout(draw,Math.max(0,Math.min(2147483647,Math.min(...posts.map(p=>Date.parse(p.expires_at)))-Date.now())));
+  if(posts.length)timer=setTimeout(draw,Math.max(0,Math.min(2147483647,Math.min(...posts.map(p=>Date.parse(p.visible_until||p.expires_at)))-Date.now())));
  }
  return {set(data,handler){posts=data;remove=handler;draw();},clear(){posts=[];remove=undefined;draw();},prune:draw};
 }
